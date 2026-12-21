@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { loadCampfire, updateFire, updateSmoke, makeGlowTexture } from './fire.js';
+import { loadHouse, updateRoofLights } from './house.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x071426);
@@ -25,17 +28,37 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 
 document.body.appendChild(renderer.domElement);
 
+// Camera controls
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 5, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2; // don't go under the ground
+controls.update();
+
+// Ambient Light
 const ambientLight = new THREE.AmbientLight(0x8299c2, 1.2);
 scene.add(ambientLight);
 
-const moonLight = new THREE.DirectionalLight(0xc4d7ff, 2);
+// Moon Light
+const moonLight = new THREE.DirectionalLight(0xc4d7ff, 0.9);
 moonLight.position.set(-10, 15, -10);
 
 moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.radius = 4;
+moonLight.shadow.intensity = 0.65;
+
+const shadowCamera = moonLight.shadow.camera;
+shadowCamera.left = -30;
+shadowCamera.right = 30;
+shadowCamera.top = 30;
+shadowCamera.bottom = -30;
+shadowCamera.updateProjectionMatrix();
+
 scene.add(moonLight);
 
-
-const groundGeometry = new THREE.PlaneGeometry(200, 200);
+// Snowy Ground
+const groundGeometry = new THREE.PlaneGeometry(150, 150);
 const snowTexture = textureLoader.load('./textures/snow.png');
 const groundMaterial = new THREE.MeshStandardMaterial({
     map: snowTexture,
@@ -46,7 +69,6 @@ const groundMaterial = new THREE.MeshStandardMaterial({
 const ground = new THREE.Mesh(groundGeometry, groundMaterial);
 ground.rotation.x = -Math.PI / 2;            //planes are created vertically so we rotate
 ground.position.y = 0;
-
 ground.receiveShadow = true;
 scene.add(ground);
 
@@ -74,7 +96,7 @@ function createLakePoints(radiusX, radiusZ, scale = 1, segments = 80) {
 }
 
 const lakeGroup = new THREE.Group();
-lakeGroup.position.set(-8, 0.5, 1);   // left side of the scene
+lakeGroup.position.set(-8, 0.1, 1);   // left side of the scene
 scene.add(lakeGroup);
 
 // Snowy shore: slightly larger outline so a rim of snow/frost surrounds the ice
@@ -111,8 +133,8 @@ ice.position.y = 0.03;
 ice.receiveShadow = true;
 lakeGroup.add(ice);
 
-
-const moonGeometry = new THREE.SphereGeometry(3, 48, 48);
+// Moon
+const moonGeometry = new THREE.SphereGeometry(4, 48, 48);
 const moonTexture = textureLoader.load('./textures/moon_texture.jpg');
 const moonMaterial = new THREE.MeshStandardMaterial({
     map: moonTexture,
@@ -124,41 +146,46 @@ const moonMaterial = new THREE.MeshStandardMaterial({
 });
 
 const moon = new THREE.Mesh(moonGeometry, moonMaterial);
-moon.position.set(-12, 24, -30);
+moon.position.set(-60, 42, -40);
 scene.add(moon);
 
 
-const starGeometry = new THREE.BufferGeometry();
-const starPositions = [];
+// Skybox with stars 
+function makeStarTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1024;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#071426';
+    ctx.fillRect(0, 0, 1024, 1024);
 
-for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < 200; i++) {
+        const x = Math.random() * 1024;
+        const y = Math.random() * 1024;
+        const r = Math.random() * 1.5 + 0.3;
+        const brightness = 0.4 + Math.random() * 0.6;
+        ctx.fillStyle = `rgba(255, 230, 150, ${brightness})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
-    const x = (Math.random() - 0.5) * 150;
-    const y = Math.random() * 60 + 5;
-    const z = -Math.random() * 80 - 10;
-
-    starPositions.push(x, y, z);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
 }
 
-starGeometry.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(starPositions, 3)
+const skyTexture = makeStarTexture();
+const skybox = new THREE.Mesh(
+    new THREE.BoxGeometry(400, 400, 400),
+    new THREE.MeshBasicMaterial({ map: skyTexture, side: THREE.BackSide })
 );
-
-const starMaterial = new THREE.PointsMaterial({
-    color: 0xffffff,
-    size: 0.25,
-    sizeAttenuation: true
-});
-
-const stars = new THREE.Points(starGeometry, starMaterial);
-scene.add(stars);
+skybox.position.set(0, 0, 0);
+scene.add(skybox);
 
 
 
 
 // ---------- TREES ----------
-
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
 
@@ -259,19 +286,108 @@ Promise.all([
 
 }).catch((err) => console.error('Tree loading failed:', err));
 
+// House loader
+loadHouse(scene, loader);
 
-// 4. Animation loop
-function animate() {
-    requestAnimationFrame(animate);
-    renderer.render(scene, camera);
+// Campfire loader
+loadCampfire(scene, loader);
+
+// Snowman
+let snowman;
+loader.load('./models/snowman.glb', (gltf) => {
+    snowman = gltf.scene;
+    snowman.traverse((obj) => {
+        if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+        }
+    });
+    snowman.position.set(10, 0.805, -2);
+    scene.add(snowman);
+});
+
+// Woodpile
+let woodPile;
+loader.load('./models/wood-pile.glb', (gltf) => {
+    woodPile = gltf.scene;
+    woodPile.traverse((obj) => {
+        if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+        }
+    });
+    woodPile.position.set(2.5, 0.681, -7.5);
+    scene.add(woodPile);
+});
+
+// Falling Snow
+const SNOW_COUNT = 1800;
+const snowPositions = new Float32Array(SNOW_COUNT * 3);
+const snowSpeeds = new Float32Array(SNOW_COUNT);
+for (let i = 0; i < SNOW_COUNT; i++) {
+    snowPositions[i * 3] = (Math.random() - 0.5) * 70;
+    snowPositions[i * 3 + 1] = Math.random() * 30;
+    snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 70;
+    snowSpeeds[i] = 1.2 + Math.random() * 1.8;
 }
 
+const snowGeometry = new THREE.BufferGeometry();
+snowGeometry.setAttribute(
+    'position',
+    new THREE.BufferAttribute(snowPositions, 3)
+);
+
+const flakeTexture = makeGlowTexture();
+
+const snowPoints = new THREE.Points(
+    snowGeometry,
+    new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.28,
+        map: flakeTexture,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        alphaTest: 0.01,
+    })
+);
+snowPoints.frustumCulled = false;
+scene.add(snowPoints);
+
+// Animation loop
+const clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+    const delta = clock.getDelta();
+    const elapsed = clock.elapsedTime;
+
+    // Update falling snow: fall, sway slightly, respawn at the top
+    for (let i = 0; i < SNOW_COUNT; i++) {
+        const idx = i * 3;
+        snowPositions[idx + 1] -= snowSpeeds[i] * delta;
+        snowPositions[idx] += Math.sin(elapsed * 0.7 + i * 0.37) * delta * 0.35;
+
+        if (snowPositions[idx + 1] < 0) {
+            snowPositions[idx] = (Math.random() - 0.5) * 70;
+            snowPositions[idx + 1] = 22 + Math.random() * 8;
+            snowPositions[idx + 2] = (Math.random() - 0.5) * 70;
+        }
+    }
+    snowGeometry.attributes.position.needsUpdate = true;
+
+    updateRoofLights(elapsed);
+    updateFire(delta, elapsed);
+    updateSmoke(delta, elapsed);
+
+    controls.update();
+    renderer.render(scene, camera);
+}
 animate();
 
-// 5. Handle window resizing
+// Handle window resizing
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
