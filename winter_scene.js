@@ -41,7 +41,7 @@ scene.add(ambientLight);
 
 // Moon Light
 const moonLight = new THREE.DirectionalLight(0xc4d7ff, 0.9);
-moonLight.position.set(-10, 15, -10);
+moonLight.position.set(-60, 42, -40);
 
 moonLight.castShadow = true;
 moonLight.shadow.mapSize.set(2048, 2048);
