@@ -1,0 +1,277 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x071426);
+const textureLoader = new THREE.TextureLoader();
+
+const camera = new THREE.PerspectiveCamera(
+    60,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    1000
+);
+
+camera.position.set(0, 5, 20);
+camera.lookAt(0, 5, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+document.body.appendChild(renderer.domElement);
+
+const ambientLight = new THREE.AmbientLight(0x8299c2, 1.2);
+scene.add(ambientLight);
+
+const moonLight = new THREE.DirectionalLight(0xc4d7ff, 2);
+moonLight.position.set(-10, 15, -10);
+
+moonLight.castShadow = true;
+scene.add(moonLight);
+
+
+const groundGeometry = new THREE.PlaneGeometry(200, 200);
+const snowTexture = textureLoader.load('./textures/snow.png');
+const groundMaterial = new THREE.MeshStandardMaterial({
+    map: snowTexture,
+    roughness: 0.95,
+    metalness: 0
+});
+
+const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+ground.rotation.x = -Math.PI / 2;            //planes are created vertically so we rotate
+ground.position.y = 0;
+
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ---------- FROZEN LAKE ----------
+
+// Builds an irregular, organic outline by distorting a circle with a few sine waves
+function createLakePoints(radiusX, radiusZ, scale = 1, segments = 80) {
+    const points = [];
+    for (let i = 0; i < segments; i++) {
+        const a = (i / segments) * Math.PI * 2;
+
+        // layered waves at different frequencies = natural-looking wobble
+        const wobble =
+            1 +
+            0.12 * Math.sin(3 * a + 1.3) +
+            0.08 * Math.sin(5 * a + 0.4) +
+            0.05 * Math.sin(7 * a + 2.1);
+
+        points.push(new THREE.Vector2(
+            Math.cos(a) * radiusX * wobble * scale,
+            Math.sin(a) * radiusZ * wobble * scale
+        ));
+    }
+    return points;
+}
+
+const lakeGroup = new THREE.Group();
+lakeGroup.position.set(-8, 0.5, 1);   // left side of the scene
+scene.add(lakeGroup);
+
+// Snowy shore: slightly larger outline so a rim of snow/frost surrounds the ice
+const shoreGeometry = new THREE.ShapeGeometry(new THREE.Shape(createLakePoints(12, 10, 1.12)));
+const shoreMaterial = new THREE.MeshStandardMaterial({
+    map: snowTexture,
+    roughness: 0.9,
+    metalness: 0,
+    polygonOffset: true,       // prevents z-fighting with the ground
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
+});
+const shore = new THREE.Mesh(shoreGeometry, shoreMaterial);
+shore.rotation.x = -Math.PI / 2;
+shore.position.y = 0.01;
+shore.receiveShadow = true;
+lakeGroup.add(shore);
+
+// Ice surface: glossy, slightly blue
+const iceGeometry = new THREE.ShapeGeometry(new THREE.Shape(createLakePoints(12, 10, 1)));
+const iceMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x9fd3ea,
+    roughness: 0.12,
+    metalness: 0,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+});
+const ice = new THREE.Mesh(iceGeometry, iceMaterial);
+ice.rotation.x = -Math.PI / 2;
+ice.position.y = 0.03;
+ice.receiveShadow = true;
+lakeGroup.add(ice);
+
+
+const moonGeometry = new THREE.SphereGeometry(3, 48, 48);
+const moonTexture = textureLoader.load('./textures/moon_texture.jpg');
+const moonMaterial = new THREE.MeshStandardMaterial({
+    map: moonTexture,
+    emissive: 0xffffff,
+    emissiveMap: moonTexture,
+    emissiveIntensity: 0.65,
+    roughness: 1,
+    metalness: 0
+});
+
+const moon = new THREE.Mesh(moonGeometry, moonMaterial);
+moon.position.set(-12, 24, -30);
+scene.add(moon);
+
+
+const starGeometry = new THREE.BufferGeometry();
+const starPositions = [];
+
+for (let i = 0; i < 500; i++) {
+
+    const x = (Math.random() - 0.5) * 150;
+    const y = Math.random() * 60 + 5;
+    const z = -Math.random() * 80 - 10;
+
+    starPositions.push(x, y, z);
+}
+
+starGeometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(starPositions, 3)
+);
+
+const starMaterial = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.25,
+    sizeAttenuation: true
+});
+
+const stars = new THREE.Points(starGeometry, starMaterial);
+scene.add(stars);
+
+
+
+
+// ---------- TREES ----------
+
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+
+const loader = new GLTFLoader();
+loader.setDRACOLoader(dracoLoader);
+
+// Loads a model, resizes it to a target height, and puts its base at y = 0
+function loadTree(path, targetHeight) {
+    return new Promise((resolve, reject) => {
+        loader.load(path, (gltf) => {
+            const model = gltf.scene;
+
+            // 1. Scale to the target height as downloaded models come in random sizes
+            const box = new THREE.Box3().setFromObject(model);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            model.scale.setScalar(targetHeight / size.y);
+
+            // 2. Re-measure, then center on x/z and sit the base on the ground
+            box.setFromObject(model);
+            const center = new THREE.Vector3();
+            box.getCenter(center);
+            model.position.x -= center.x;
+            model.position.z -= center.z;
+            model.position.y -= box.min.y;
+
+            // 3. Wrap in a group so later position/rotation/scale don't undo the fixes above
+            const wrapper = new THREE.Group();
+            wrapper.add(model);
+
+            wrapper.traverse((obj) => {
+                if (obj.isMesh) {
+                    obj.castShadow = true;
+                    obj.receiveShadow = true;
+                }
+            });
+
+            resolve(wrapper);
+        }, undefined, reject);
+    });
+}
+
+// Seeded random: same forest every reload
+function mulberry32(seed) {
+    return function () {
+        seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+const rand = mulberry32(42);
+
+// Areas where trees are not allowed
+function isBlocked(x, z) {
+    // lake (centered at -8, 1) plus a margin
+    const lx = (x + 8) / 14;
+    const lz = (z - 1) / 11;
+    if (lx * lx + lz * lz < 1) return true;
+
+    // cabin zone, front right (adjust once the cabin is placed)
+    if (x > 0 && x < 20 && z > -6 && z < 14) return true;
+
+    return false;
+}
+
+// Areas where trees are allowed
+function isForestArea(x, z) {
+    return z < -8 || x < -8;
+}
+
+Promise.all([
+    loadTree('./models/snowy-tree.glb', 9),   // 9 = approximate tree height in scene units
+    loadTree('./models/snowy-pineTree.glb', 11)
+]).then(([tree1, tree2]) => {
+    const templates = [tree1, tree2];
+    const CELL = 6;      // distance between grid points (smaller = denser forest)
+    const JITTER = 2;    // max random offset from the grid point (keep below CELL / 2)
+    let count = 0;
+
+    for (let gx = -65; gx <= 65; gx += CELL) {
+        for (let gz = -60; gz <= 14; gz += CELL) {
+            const x = gx + (rand() - 0.5) * 2 * JITTER;
+            const z = gz + (rand() - 0.5) * 2 * JITTER;
+
+            if (!isForestArea(x, z) || isBlocked(x, z)) continue;
+
+            const tree = templates[Math.floor(rand() * templates.length)].clone(true);
+            tree.position.set(x, 0, z);
+            tree.rotation.y = rand() * Math.PI * 2;
+            tree.scale.setScalar(0.8 + rand() * 0.5);
+
+            scene.add(tree);
+            count++;
+        }
+    }
+    console.log(`Placed ${count} trees`);
+
+}).catch((err) => console.error('Tree loading failed:', err));
+
+
+// 4. Animation loop
+function animate() {
+    requestAnimationFrame(animate);
+    renderer.render(scene, camera);
+}
+
+animate();
+
+// 5. Handle window resizing
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
