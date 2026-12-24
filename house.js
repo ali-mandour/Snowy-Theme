@@ -12,9 +12,11 @@ export function loadHouse(scene, loader) {
         house.position.set(6, 2.47, -7);
         house.scale.setScalar(1.4);
 
-        // Snow roof: two slanted white slabs
+        // Snow roof: two slanted slabs using the snow texture
+        const snowTexture = new THREE.TextureLoader().load('./textures/snow.png');
+
         const snowRoofMaterial = new THREE.MeshStandardMaterial({
-            color: 0xf7fbff,
+            map: snowTexture,
             roughness: 1,
         });
         const snowRoof = new THREE.Group();
@@ -22,14 +24,14 @@ export function loadHouse(scene, loader) {
         const roofAngle = THREE.MathUtils.degToRad(35);
 
         const frontSlab = new THREE.Mesh(slabGeometry, snowRoofMaterial);
-        frontSlab.position.set(0, 0.92, 1);
+        frontSlab.position.set(0, 0.93, 1);
         frontSlab.rotation.x = roofAngle;
         frontSlab.castShadow = true;
         frontSlab.receiveShadow = true;
         snowRoof.add(frontSlab);
 
         const backSlab = new THREE.Mesh(slabGeometry, snowRoofMaterial);
-        backSlab.position.set(0, 0.875, -0.8);
+        backSlab.position.set(0, 0.88, -0.8);
         backSlab.rotation.x = -roofAngle;
         backSlab.castShadow = true;
         backSlab.receiveShadow = true;
@@ -88,7 +90,7 @@ export function loadHouse(scene, loader) {
 
     // String lights (scene-level group at the front roof edge)
     roofLights = new THREE.Group();
-    roofLights.position.set(6.12, 4.48, -5.3); // pivot at the roof peak, front edge
+    roofLights.position.set(6.12, 4.48, -4.6); // pivot at the roof peak, front edge
     roofLights.scale.setScalar(1.4);
     scene.add(roofLights);
 

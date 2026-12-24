@@ -96,7 +96,7 @@ function createLakePoints(radiusX, radiusZ, scale = 1, segments = 80) {
 }
 
 const lakeGroup = new THREE.Group();
-lakeGroup.position.set(-8, 0.1, 1);   // left side of the scene
+lakeGroup.position.set(-8, 0.0001, 1);   // left side of the scene
 scene.add(lakeGroup);
 
 // Snowy shore: slightly larger outline so a rim of snow/frost surrounds the ice
@@ -130,6 +130,7 @@ const iceMaterial = new THREE.MeshPhysicalMaterial({
 const ice = new THREE.Mesh(iceGeometry, iceMaterial);
 ice.rotation.x = -Math.PI / 2;
 ice.position.y = 0.03;
+ice.castShadow = true;
 ice.receiveShadow = true;
 lakeGroup.add(ice);
 
@@ -292,6 +293,43 @@ loadHouse(scene, loader);
 // Campfire loader
 loadCampfire(scene, loader);
 
+// Stools
+
+loader.load('./models/stool.glb', (gltf) => {
+    const stoolTemplate = gltf.scene;
+    stoolTemplate.traverse((obj) => {
+        if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+        }
+    });
+
+    const stoolPlaces = [
+        { x: 9.5, z: -5.8},
+        { x: 10.5, z: -5.8},
+        { x: 11, z: -4.8},
+    ];
+
+    const stoolSnowTexture = new THREE.TextureLoader().load('./textures/snow.png');
+
+    for (const place of stoolPlaces) {
+        const stool = stoolTemplate.clone(true);
+        stool.position.set(place.x, 0.225, place.z);
+
+        const snowCap = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.08, 0.15, 0.03, 16),
+            new THREE.MeshStandardMaterial({ map: stoolSnowTexture, roughness: 1 })
+        );
+        snowCap.position.set(0, 0.21, 0);
+        snowCap.rotation.z = Math.PI;
+        snowCap.castShadow = true;
+        snowCap.receiveShadow = true;
+        stool.add(snowCap);
+
+        scene.add(stool);
+  }
+});
+
 // Snowman
 let snowman;
 loader.load('./models/snowman.glb', (gltf) => {
@@ -316,8 +354,64 @@ loader.load('./models/wood-pile.glb', (gltf) => {
             obj.receiveShadow = true;
         }
     });
-    woodPile.position.set(2.5, 0.681, -7.5);
+    woodPile.position.set(2, 0.681, -7.5);
     scene.add(woodPile);
+});
+
+// rock
+let rock;
+loader.load('./models/rock.glb', (gltf) => {
+    const rockTemplate = gltf.scene;
+    rockTemplate.traverse((obj) => {
+        if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+        }
+    });
+
+    const rockPlaces = [
+        { x: -4, z: -8},
+        { x: -18, z: -8},
+        { x: -20, z: 4},
+    ];
+
+    for (const place of rockPlaces) {
+        const rock = rockTemplate.clone(true);
+        rock.position.set(place.x, 0.2, place.z);
+        scene.add(rock);
+    }
+});
+
+// stones
+let stones;
+loader.load('./models/stones.glb', (gltf) => {
+    stones = gltf.scene;
+    stones.traverse((obj) => {
+        if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+        }
+    });
+
+    const stonesCount = 5;
+    let x1 = 5.6;
+    let x2 = 5.2;
+    let zi = -4.2;
+    let xi = true;
+
+    for (let i = 0; i < stonesCount; i++) {
+        const stone = stones.clone(true);
+        if (xi) {
+            stone.position.set(x1, 0.02, zi);
+            xi = false;
+        } else {
+            stone.position.set(x2, 0.02, zi);
+            xi = true;
+        }
+        zi += 0.4;
+        stone.scale.setScalar(0.5);
+        scene.add(stone);
+    }
 });
 
 // Falling Snow
