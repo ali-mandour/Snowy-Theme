@@ -9,7 +9,8 @@ let roofLights = null;
 export function loadHouse(scene, loader) {
     loader.load('./models/house.glb', (gltf) => {
         const house = gltf.scene;
-        house.position.set(6, 1.764, -7);
+        house.position.set(6, 2.47, -7);
+        house.scale.setScalar(1.4);
 
         // Snow roof: two slanted white slabs
         const snowRoofMaterial = new THREE.MeshStandardMaterial({
@@ -87,7 +88,8 @@ export function loadHouse(scene, loader) {
 
     // String lights (scene-level group at the front roof edge)
     roofLights = new THREE.Group();
-    roofLights.position.set(6.12, 3.2, -5.3); // pivot at the roof peak, front edge
+    roofLights.position.set(6.12, 4.48, -5.3); // pivot at the roof peak, front edge
+    roofLights.scale.setScalar(1.4);
     scene.add(roofLights);
 
     const bulbColors = [0xff4444, 0xffcc33, 0x44aaff, 0x55dd77];
