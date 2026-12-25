@@ -16,7 +16,7 @@ const camera = new THREE.PerspectiveCamera(
     1000
 );
 
-camera.position.set(0, 5, 20);
+camera.position.set(10, 5, 20);
 camera.lookAt(0, 5, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -36,16 +36,16 @@ controls.maxPolarAngle = Math.PI / 2; // don't go under the ground
 controls.update();
 
 // Ambient Light
-const ambientLight = new THREE.AmbientLight(0x8299c2, 1.2);
+const ambientLight = new THREE.AmbientLight(0x8299c2, 3.5);
 scene.add(ambientLight);
 
 // Moon Light
-const moonLight = new THREE.DirectionalLight(0xc4d7ff, 0.9);
+const moonLight = new THREE.DirectionalLight(0xc4d7ff, 1.5);
 moonLight.position.set(-60, 42, -40);
 
 moonLight.castShadow = true;
 moonLight.shadow.mapSize.set(2048, 2048);
-moonLight.shadow.radius = 4;
+moonLight.shadow.radius = 7;
 moonLight.shadow.intensity = 0.65;
 
 const shadowCamera = moonLight.shadow.camera;
@@ -56,6 +56,8 @@ shadowCamera.bottom = -30;
 shadowCamera.updateProjectionMatrix();
 
 scene.add(moonLight);
+
+scene.fog = new THREE.FogExp2(0x1D1D3B, 0.018);
 
 // Snowy Ground
 const groundGeometry = new THREE.PlaneGeometry(150, 150);
@@ -135,7 +137,7 @@ ice.receiveShadow = true;
 lakeGroup.add(ice);
 
 // Moon
-const moonGeometry = new THREE.SphereGeometry(4, 48, 48);
+const moonGeometry = new THREE.SphereGeometry(5, 48, 48);
 const moonTexture = textureLoader.load('./textures/moon_texture.jpg');
 const moonMaterial = new THREE.MeshStandardMaterial({
     map: moonTexture,
@@ -143,7 +145,8 @@ const moonMaterial = new THREE.MeshStandardMaterial({
     emissiveMap: moonTexture,
     emissiveIntensity: 0.65,
     roughness: 1,
-    metalness: 0
+    metalness: 0,
+    fog: false
 });
 
 const moon = new THREE.Mesh(moonGeometry, moonMaterial);
@@ -305,9 +308,9 @@ loader.load('./models/stool.glb', (gltf) => {
     });
 
     const stoolPlaces = [
-        { x: 9.5, z: -5.8},
-        { x: 10.5, z: -5.8},
-        { x: 11, z: -4.8},
+        { x: 9.5, z: -5.8 },
+        { x: 10.5, z: -5.8 },
+        { x: 11, z: -4.8 },
     ];
 
     const stoolSnowTexture = new THREE.TextureLoader().load('./textures/snow.png');
@@ -327,7 +330,7 @@ loader.load('./models/stool.glb', (gltf) => {
         stool.add(snowCap);
 
         scene.add(stool);
-  }
+    }
 });
 
 // Snowman
@@ -358,6 +361,79 @@ loader.load('./models/wood-pile.glb', (gltf) => {
     scene.add(woodPile);
 });
 
+// CLOUDS
+const clouds = [];
+const CLOUD_SPEED = 0.7;
+const CLOUD_LEFT_LIMIT = -55;
+const CLOUD_RIGHT_LIMIT = 55;
+
+// Get the camera's horizontal direction (screen right)
+camera.updateMatrixWorld(true);
+
+const CLOUD_DIRECTION = new THREE.Vector3();
+CLOUD_DIRECTION.setFromMatrixColumn(camera.matrixWorld, 0);
+CLOUD_DIRECTION.y = 0;
+CLOUD_DIRECTION.normalize();
+
+loader.load('./models/cloud_set.glb', (gltf) => {
+
+    const cloudModel = gltf.scene;
+
+    // Calculate original model dimensions
+    const box = new THREE.Box3().setFromObject(cloudModel);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    // Scaling
+    const targetWidth = 65;
+    cloudModel.scale.setScalar(targetWidth / size.x);
+
+    cloudModel.traverse((obj) => {
+        if (obj.isMesh) {
+            obj.castShadow = false;
+            obj.receiveShadow = false;
+        }
+    });
+
+    // Create first cloud
+    const cloud1 = cloudModel.clone(true);
+    cloud1.position.set(-55, 29, -28);
+    scene.add(cloud1);
+    clouds.push(cloud1);
+
+    // Create second cloud
+    const cloud2 = cloudModel.clone(true);
+    cloud2.position.set(12, 27, -50);
+    cloud2.rotation.y = Math.PI;
+    cloud2.scale.multiplyScalar(0.8);
+    scene.add(cloud2);
+    clouds.push(cloud2);
+
+    // Create third cloud
+    const cloud3 = cloudModel.clone(true);
+    cloud3.position.set(-20, 40, -60);
+    cloud3.scale.multiplyScalar(0.7);
+    scene.add(cloud3);
+    clouds.push(cloud3);
+
+    // Create fourth cloud 
+    const cloud4 = cloudModel.clone(true);
+    cloud4.position.set(-109, 37, -19);
+    cloud4.scale.multiplyScalar(0.9);
+    scene.add(cloud4);
+    clouds.push(cloud4);
+
+    // Calculate each cloud's approximate radius for wrapping
+    clouds.forEach((cloud) => {
+        const cloudBox = new THREE.Box3().setFromObject(cloud);
+        const sphere = new THREE.Sphere();
+        cloudBox.getBoundingSphere(sphere);
+
+        cloud.userData.cloudRadius = sphere.radius;
+    });
+
+});
+
 // rock
 let rock;
 loader.load('./models/rock.glb', (gltf) => {
@@ -370,9 +446,9 @@ loader.load('./models/rock.glb', (gltf) => {
     });
 
     const rockPlaces = [
-        { x: -4, z: -8},
-        { x: -18, z: -8},
-        { x: -20, z: 4},
+        { x: -4, z: -8 },
+        { x: -18, z: -8 },
+        { x: -20, z: 4 },
     ];
 
     for (const place of rockPlaces) {
@@ -455,6 +531,35 @@ function animate() {
     requestAnimationFrame(animate);
     const delta = clock.getDelta();
     const elapsed = clock.elapsedTime;
+
+    // Move clouds along the camera's horizontal direction
+    clouds.forEach((cloud) => {
+
+        // Move in the camera's screen-right direction
+        cloud.position.addScaledVector(
+            CLOUD_DIRECTION,
+            CLOUD_SPEED * delta
+        );
+
+        // Get cloud position along the movement direction
+        const cloudPosition = cloud.position.dot(CLOUD_DIRECTION);
+
+        // Account for the cloud's width when checking its position
+        const radius = cloud.userData.cloudRadius;
+
+        // If the entire cloud passes the right boundary, respawn it
+        if (cloudPosition - radius > CLOUD_RIGHT_LIMIT) {
+
+            const wrapDistance =
+                CLOUD_RIGHT_LIMIT - CLOUD_LEFT_LIMIT + radius * 2;
+
+            cloud.position.addScaledVector(
+                CLOUD_DIRECTION,
+                -wrapDistance
+            );
+        }
+
+    });
 
     // Update falling snow: fall, sway slightly, respawn at the top
     for (let i = 0; i < SNOW_COUNT; i++) {
