@@ -12,6 +12,7 @@ import {
     loadWoodPile,
     loadStones,
 } from './house.js';
+import { loadSounds } from './sounds.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x071426);
@@ -551,6 +552,10 @@ function animate() {
     controls.update();
     renderer.render(scene, camera);
 }
+
+// Sounds (wind + campfire, code lives in sounds.js)
+loadSounds(scene, camera);
+
 animate();
 
 // Handle window resizing
