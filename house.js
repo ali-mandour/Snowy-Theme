@@ -9,7 +9,7 @@ let roofLights = null;
 export function loadHouse(scene, loader) {
     loader.load('./models/house.glb', (gltf) => {
         const house = gltf.scene;
-        house.position.set(6, 2.47, -7);
+        house.position.set(6, 2.47, -9);
         house.scale.setScalar(1.4);
 
         // Snow roof: two slanted slabs using the snow texture
@@ -90,7 +90,7 @@ export function loadHouse(scene, loader) {
 
     // String lights (scene-level group at the front roof edge)
     roofLights = new THREE.Group();
-    roofLights.position.set(6.12, 4.48, -4.6); // pivot at the roof peak, front edge
+    roofLights.position.set(6.12, 4.48, -6.6); // pivot at the roof peak, front edge
     roofLights.scale.setScalar(1.4);
     scene.add(roofLights);
 
@@ -125,6 +125,104 @@ export function loadHouse(scene, loader) {
             roofLights.add(bulb);
         }
     }
+}
+
+export function loadStools(scene, loader) {
+    loader.load('./models/stool.glb', (gltf) => {
+        const stoolTemplate = gltf.scene;
+        stoolTemplate.traverse((obj) => {
+            if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+            }
+        });
+
+        const stoolPlaces = [
+            { x: 9.5, z: -7.8 },
+            { x: 10.5, z: -7.8 },
+            { x: 11, z: -6.8 },
+        ];
+
+        const stoolSnowTexture = new THREE.TextureLoader().load('./textures/snow.png');
+
+        for (const place of stoolPlaces) {
+            const stool = stoolTemplate.clone(true);
+            stool.position.set(place.x, 0.225, place.z);
+
+            const snowCap = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.08, 0.15, 0.03, 16),
+                new THREE.MeshStandardMaterial({ map: stoolSnowTexture, roughness: 1 })
+            );
+            snowCap.position.set(0, 0.21, 0);
+            snowCap.rotation.z = Math.PI;
+            snowCap.castShadow = true;
+            snowCap.receiveShadow = true;
+            stool.add(snowCap);
+
+            scene.add(stool);
+        }
+    });
+}
+
+export function loadSnowman(scene, loader) {
+    loader.load('./models/snowman.glb', (gltf) => {
+        const snowman = gltf.scene;
+        snowman.traverse((obj) => {
+            if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+            }
+        });
+        snowman.position.set(4, 0.805, -5);
+        snowman.rotation.y = 0.5;
+        scene.add(snowman);
+    });
+}
+
+export function loadWoodPile(scene, loader) {
+    loader.load('./models/wood-pile.glb', (gltf) => {
+        const woodPile = gltf.scene;
+        woodPile.traverse((obj) => {
+            if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+            }
+        });
+        woodPile.position.set(2, 0.681, -9.5);
+        scene.add(woodPile);
+    });
+}
+
+export function loadStones(scene, loader) {
+    loader.load('./models/stones.glb', (gltf) => {
+        const stones = gltf.scene;
+        stones.traverse((obj) => {
+            if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+            }
+        });
+
+        const stonesCount = 11;
+        let x1 = 5.6;
+        let x2 = 5.2;
+        let zi = -6.2;
+        let xi = true;
+
+        for (let i = 0; i < stonesCount; i++) {
+            const stone = stones.clone(true);
+            if (xi) {
+                stone.position.set(x1, 0.02, zi);
+                xi = false;
+            } else {
+                stone.position.set(x2, 0.02, zi);
+                xi = true;
+            }
+            zi += 0.4;
+            stone.scale.setScalar(0.5);
+            scene.add(stone);
+        }
+    });
 }
 
 export function updateRoofLights(elapsed) {

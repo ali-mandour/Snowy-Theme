@@ -2,8 +2,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { loadCampfire, updateFire, updateSmoke, makeGlowTexture } from './fire.js';
-import { loadHouse, updateRoofLights } from './house.js';
+import {
+    loadHouse,
+    updateRoofLights,
+    loadStools,
+    loadSnowman,
+    loadWoodPile,
+    loadStones,
+} from './house.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x071426);
@@ -117,18 +125,65 @@ shore.position.y = 0.01;
 shore.receiveShadow = true;
 lakeGroup.add(shore);
 
-// Ice surface: glossy, slightly blue
+// Ice surface: glossy, slightly blue, with the frozen-lake texture
+const frozenLakeTexture = textureLoader.load('./textures/frozen_lake.jpg');
 const iceGeometry = new THREE.ShapeGeometry(new THREE.Shape(createLakePoints(12, 10, 1)));
+
+// ShapeGeometry UVs use the shape's raw X/Y values. Remap them to 0..1
+// so the frozen-lake picture covers the whole ice surface, not just the center.
+{
+    const uv = iceGeometry.attributes.uv;
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    for (let i = 0; i < uv.count; i++) {
+        const x = uv.getX(i);
+        const y = uv.getY(i);
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+
+    for (let i = 0; i < uv.count; i++) {
+        const u = (uv.getX(i) - minX) / (maxX - minX);
+        const v = (uv.getY(i) - minY) / (maxY - minY);
+        uv.setXY(i, Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)));
+    }
+    uv.needsUpdate = true;
+}
 const iceMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x9fd3ea,
-    roughness: 0.12,
+    map: frozenLakeTexture,
+    transparent: true,
+    opacity: 0.9,
+    roughness: 0.5,
     metalness: 0,
-    clearcoat: 1,
-    clearcoatRoughness: 0.08,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.5,
+    specularIntensity: 1,
+    envMapIntensity: 0.25,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
 });
+const lakeMirror = new Reflector(iceGeometry, {
+    clipBias: 0.003,
+    textureWidth: 512,
+    textureHeight: 512,
+    color: 0x889999,
+});
+lakeMirror.rotation.x = -Math.PI / 2;
+lakeMirror.position.y = 0.02;
+
+lakeMirror.material.polygonOffset = true;
+lakeMirror.material.polygonOffsetFactor = -2;
+lakeMirror.material.polygonOffsetUnits = -2;
+lakeMirror.frustumCulled = false;
+lakeGroup.add(lakeMirror);
+
 const ice = new THREE.Mesh(iceGeometry, iceMaterial);
 ice.rotation.x = -Math.PI / 2;
 ice.position.y = 0.03;
@@ -251,7 +306,7 @@ function isBlocked(x, z) {
     if (lx * lx + lz * lz < 1) return true;
 
     // cabin zone, front right (adjust once the cabin is placed)
-    if (x > 0 && x < 20 && z > -6 && z < 14) return true;
+    if (x > 0 && x < 20 && z > -12 && z < 14) return true;
 
     return false;
 }
@@ -270,8 +325,8 @@ Promise.all([
     const JITTER = 2;    // max random offset from the grid point (keep below CELL / 2)
     let count = 0;
 
-    for (let gx = -65; gx <= 65; gx += CELL) {
-        for (let gz = -60; gz <= 14; gz += CELL) {
+    for (let gx = -45; gx <= 45; gx += CELL) {
+        for (let gz = -40; gz <= 14; gz += CELL) {
             const x = gx + (rand() - 0.5) * 2 * JITTER;
             const z = gz + (rand() - 0.5) * 2 * JITTER;
 
@@ -290,76 +345,13 @@ Promise.all([
 
 }).catch((err) => console.error('Tree loading failed:', err));
 
-// House loader
+
 loadHouse(scene, loader);
-
-// Campfire loader
 loadCampfire(scene, loader);
-
-// Stools
-
-loader.load('./models/stool.glb', (gltf) => {
-    const stoolTemplate = gltf.scene;
-    stoolTemplate.traverse((obj) => {
-        if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-        }
-    });
-
-    const stoolPlaces = [
-        { x: 9.5, z: -5.8 },
-        { x: 10.5, z: -5.8 },
-        { x: 11, z: -4.8 },
-    ];
-
-    const stoolSnowTexture = new THREE.TextureLoader().load('./textures/snow.png');
-
-    for (const place of stoolPlaces) {
-        const stool = stoolTemplate.clone(true);
-        stool.position.set(place.x, 0.225, place.z);
-
-        const snowCap = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.08, 0.15, 0.03, 16),
-            new THREE.MeshStandardMaterial({ map: stoolSnowTexture, roughness: 1 })
-        );
-        snowCap.position.set(0, 0.21, 0);
-        snowCap.rotation.z = Math.PI;
-        snowCap.castShadow = true;
-        snowCap.receiveShadow = true;
-        stool.add(snowCap);
-
-        scene.add(stool);
-    }
-});
-
-// Snowman
-let snowman;
-loader.load('./models/snowman.glb', (gltf) => {
-    snowman = gltf.scene;
-    snowman.traverse((obj) => {
-        if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-        }
-    });
-    snowman.position.set(10, 0.805, -2);
-    scene.add(snowman);
-});
-
-// Woodpile
-let woodPile;
-loader.load('./models/wood-pile.glb', (gltf) => {
-    woodPile = gltf.scene;
-    woodPile.traverse((obj) => {
-        if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-        }
-    });
-    woodPile.position.set(2, 0.681, -7.5);
-    scene.add(woodPile);
-});
+loadStools(scene, loader);
+loadSnowman(scene, loader);
+loadWoodPile(scene, loader);
+loadStones(scene, loader);
 
 // CLOUDS
 const clouds = [];
@@ -434,7 +426,7 @@ loader.load('./models/cloud_set.glb', (gltf) => {
 
 });
 
-// rock
+// rocks
 let rock;
 loader.load('./models/rock.glb', (gltf) => {
     const rockTemplate = gltf.scene;
@@ -455,38 +447,6 @@ loader.load('./models/rock.glb', (gltf) => {
         const rock = rockTemplate.clone(true);
         rock.position.set(place.x, 0.2, place.z);
         scene.add(rock);
-    }
-});
-
-// stones
-let stones;
-loader.load('./models/stones.glb', (gltf) => {
-    stones = gltf.scene;
-    stones.traverse((obj) => {
-        if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-        }
-    });
-
-    const stonesCount = 5;
-    let x1 = 5.6;
-    let x2 = 5.2;
-    let zi = -4.2;
-    let xi = true;
-
-    for (let i = 0; i < stonesCount; i++) {
-        const stone = stones.clone(true);
-        if (xi) {
-            stone.position.set(x1, 0.02, zi);
-            xi = false;
-        } else {
-            stone.position.set(x2, 0.02, zi);
-            xi = true;
-        }
-        zi += 0.4;
-        stone.scale.setScalar(0.5);
-        scene.add(stone);
     }
 });
 
@@ -523,6 +483,15 @@ const snowPoints = new THREE.Points(
 );
 snowPoints.frustumCulled = false;
 scene.add(snowPoints);
+
+// Hide falling snow only while the lake mirror renders its reflection pass,
+// then show it again — all within the same frame.
+const originalMirrorRender = lakeMirror.onBeforeRender;
+lakeMirror.onBeforeRender = function (renderer, scene, camera) {
+    snowPoints.visible = false;
+    originalMirrorRender.call(this, renderer, scene, camera);
+    snowPoints.visible = true;
+};
 
 // Animation loop
 const clock = new THREE.Clock();

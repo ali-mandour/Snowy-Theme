@@ -218,7 +218,7 @@ export function loadCampfire(scene, loader) {
         // Campfire smoke: thinner and slower than the chimney
         createSmoke(campfire, new THREE.Vector3(0, 0.4, 0), { count: 25, riseSpeed: 0.35, size: 0.35 });
 
-        campfire.position.set(10, 0.3, -5);
+        campfire.position.set(10, 0.3, -7);
         scene.add(campfire);
     });
 }
