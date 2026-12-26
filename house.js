@@ -141,9 +141,9 @@ export function loadStools(scene, loader) {
         });
 
         const stoolPlaces = [
-            { x: 15, z: 1.8 },
-            { x: 13.5, z: 2.5 },
-            { x: 16, z: -2 },
+            { x: 16, z: -1.8 },
+            { x: 13, z: -2.5 },
+            { x: 15, z: -3 },
         ];
 
         const stoolSnowTexture = new THREE.TextureLoader().load('./textures/snow.png');
