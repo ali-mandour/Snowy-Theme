@@ -13,6 +13,7 @@ import {
     loadStones,
 } from './house.js';
 import { loadSounds } from './sounds.js';
+import { loadReindeer, updateReindeer } from './reindeer.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x071426);
@@ -25,7 +26,7 @@ const camera = new THREE.PerspectiveCamera(
     1000
 );
 
-camera.position.set(10, 5, 20);
+camera.position.set(10, 5, 17);
 camera.lookAt(0, 5, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -301,12 +302,12 @@ const rand = mulberry32(42);
 
 // Areas where trees are not allowed
 function isBlocked(x, z) {
-    // lake (centered at -8, 1) plus a margin
+    // lake plus a margin
     const lx = (x + 8) / 14;
     const lz = (z - 1) / 11;
     if (lx * lx + lz * lz < 1) return true;
 
-    // cabin zone, front right (adjust once the cabin is placed)
+    // cabin zone
     if (x > 0 && x < 20 && z > -12 && z < 14) return true;
 
     return false;
@@ -353,6 +354,7 @@ loadStools(scene, loader);
 loadSnowman(scene, loader);
 loadWoodPile(scene, loader);
 loadStones(scene, loader);
+loadReindeer(scene, loader);
 
 // CLOUDS
 const clouds = [];
@@ -548,6 +550,7 @@ function animate() {
     updateRoofLights(elapsed);
     updateFire(delta, elapsed);
     updateSmoke(delta, elapsed);
+    updateReindeer(delta);
 
     controls.update();
     renderer.render(scene, camera);
