@@ -11,6 +11,7 @@ import {
     loadSnowman,
     loadWoodPile,
     loadStones,
+    loadDock,
 } from './house.js';
 import { loadSounds } from './sounds.js';
 import { loadReindeer, updateReindeer } from './reindeer.js';
@@ -355,6 +356,7 @@ loadSnowman(scene, loader);
 loadWoodPile(scene, loader);
 loadStones(scene, loader);
 loadReindeer(scene, loader);
+loadDock(scene, loader);
 
 // CLOUDS
 const clouds = [];
@@ -452,6 +454,8 @@ loader.load('./models/rock.glb', (gltf) => {
         scene.add(rock);
     }
 });
+
+
 
 // Falling Snow
 const SNOW_COUNT = 1800;
@@ -556,7 +560,6 @@ function animate() {
     renderer.render(scene, camera);
 }
 
-// Sounds (wind + campfire, code lives in sounds.js)
 loadSounds(scene, camera);
 
 animate();

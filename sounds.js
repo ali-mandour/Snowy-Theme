@@ -28,7 +28,7 @@ export function loadSounds(scene, camera) {
         fireSound.setLoop(true);
         fireSound.setVolume(1);
         fireSound.setRefDistance(4);
-        fireSound.position.set(10, 1, -7);
+        fireSound.position.set(12, 2, -5);
         scene.add(fireSound);
         if (soundStarted) fireSound.play();
     });

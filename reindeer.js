@@ -4,7 +4,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 const REINDEER_HEIGHT = 5;
 
 const PLACES = [
-    { x: -20, z: 1, rotationY: 0.3, scale: 1, timeOffset: 0 },
+    { x: -1, z: 15, rotationY: 2, scale: 1, timeOffset: 0 },
     { x: 0, z: -8, rotationY: -1.8, scale: 0.85, timeOffset: 7 },
 ];
 
@@ -36,7 +36,7 @@ export function loadReindeer(scene, loader) {
 
             const reindeer = new THREE.Group();
             reindeer.add(model);
-            reindeer.position.set(place.x, 0, place.z);
+            reindeer.position.set(place.x, box.min.y, place.z);
             reindeer.rotation.y = place.rotationY;
             reindeer.scale.setScalar(place.scale);
             scene.add(reindeer);

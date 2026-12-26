@@ -9,8 +9,10 @@ let roofLights = null;
 export function loadHouse(scene, loader) {
     loader.load('./models/house.glb', (gltf) => {
         const house = gltf.scene;
-        house.position.set(6, 2.47, -9);
-        house.scale.setScalar(1.4);
+        house.scale.setScalar(2.8);
+        house.rotation.y = -0.5;
+        const houseBox = new THREE.Box3().setFromObject(house);
+        house.position.set(10, -houseBox.min.y, -10);
 
         // Snow roof: two slanted slabs using the snow texture
         const snowTexture = new THREE.TextureLoader().load('./textures/snow.png');
@@ -83,15 +85,16 @@ export function loadHouse(scene, loader) {
         house.add(windowLight);
 
         // Chimney smoke (best-guess chimney spot in house-local coords)
-        createSmoke(house, new THREE.Vector3(-1.65, 2, -0.4), { count: 45, riseSpeed: 0.55, size: 0.55 });
+        createSmoke(house, new THREE.Vector3(-1.65, 2, -0.4), { count: 45, riseSpeed: 0.28, size: 1.1 });
 
         scene.add(house);
     });
 
     // String lights (scene-level group at the front roof edge)
     roofLights = new THREE.Group();
-    roofLights.position.set(6.12, 4.48, -6.6); // pivot at the roof peak, front edge
-    roofLights.scale.setScalar(1.4);
+    roofLights.position.set(8, 8.9, -5.8); // pivot at the roof peak, front edge
+    roofLights.scale.setScalar(2.5);
+    roofLights.rotation.y = -0.5;
     scene.add(roofLights);
 
     const bulbColors = [0xff4444, 0xffcc33, 0x44aaff, 0x55dd77];
@@ -138,16 +141,18 @@ export function loadStools(scene, loader) {
         });
 
         const stoolPlaces = [
-            { x: 9.5, z: -7.8 },
-            { x: 10.5, z: -7.8 },
-            { x: 11, z: -6.8 },
+            { x: 15, z: 1.8 },
+            { x: 13.5, z: 2.5 },
+            { x: 16, z: -2 },
         ];
 
         const stoolSnowTexture = new THREE.TextureLoader().load('./textures/snow.png');
 
         for (const place of stoolPlaces) {
             const stool = stoolTemplate.clone(true);
-            stool.position.set(place.x, 0.225, place.z);
+            stool.scale.setScalar(2);
+            const stoolBox = new THREE.Box3().setFromObject(stool);
+            stool.position.set(place.x, -stoolBox.min.y, place.z);
 
             const snowCap = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.08, 0.15, 0.03, 16),
@@ -173,8 +178,10 @@ export function loadSnowman(scene, loader) {
                 obj.receiveShadow = true;
             }
         });
-        snowman.position.set(4, 0.805, -5);
-        snowman.rotation.y = 0.5;
+        snowman.scale.setScalar(2);
+        snowman.rotation.y = -0.3;
+        const snowmanBox = new THREE.Box3().setFromObject(snowman);
+        snowman.position.set(10.5, -snowmanBox.min.y, -3.5);
         scene.add(snowman);
     });
 }
@@ -188,7 +195,9 @@ export function loadWoodPile(scene, loader) {
                 obj.receiveShadow = true;
             }
         });
-        woodPile.position.set(2, 0.681, -9.5);
+        woodPile.scale.setScalar(2);
+        const woodPileBox = new THREE.Box3().setFromObject(woodPile);
+        woodPile.position.set(3, -woodPileBox.min.y, -10.5);
         scene.add(woodPile);
     });
 }
@@ -203,25 +212,75 @@ export function loadStones(scene, loader) {
             }
         });
 
-        const stonesCount = 11;
-        let x1 = 5.6;
-        let x2 = 5.2;
-        let zi = -6.2;
-        let xi = true;
+        // One trunk from the door toward the camera, then a fork:
+        // one branch to the campfire, one branch to the dock.
+        const pathRoutes = [
+            [[7, -5], [9, -1], [10, 2]],
+            [[10, 2], [11.5, 1], [12, 1]],
+            [[10, 2], [6, 6], [2.5, 7]],
+        ];
 
-        for (let i = 0; i < stonesCount; i++) {
-            const stone = stones.clone(true);
-            if (xi) {
-                stone.position.set(x1, 0.02, zi);
-                xi = false;
-            } else {
-                stone.position.set(x2, 0.02, zi);
-                xi = true;
+        let stepSide = 1;
+        pathRoutes.forEach((route, routeIndex) => {
+            for (let s = 0; s < route.length - 1; s++) {
+                const [x1, z1] = route[s];
+                const [x2, z2] = route[s + 1];
+                const dx = x2 - x1;
+                const dz = z2 - z1;
+                const length = Math.hypot(dx, dz);
+                const steps = Math.max(1, Math.floor(length / 0.9));
+                // Skip the first stone of every stretch except the very
+                // first, so joints and the fork don't get double stones.
+                const start = (s === 0 && routeIndex === 0) ? 0 : 1;
+
+                for (let i = start; i <= steps; i++) {
+                    const t = i / steps;
+                    // Small sideways zigzag, alternating sides
+                    const px = x1 + dx * t + (-dz / length) * 0.18 * stepSide;
+                    const pz = z1 + dz * t + (dx / length) * 0.18 * stepSide;
+
+                    const stone = stones.clone(true);
+                    stone.position.set(px, 0, pz);
+                    stone.rotation.y = Math.random() * Math.PI * 2;
+                    stone.scale.setScalar(1);
+                    scene.add(stone);
+                    stepSide *= -1;
+                }
             }
-            zi += 0.4;
-            stone.scale.setScalar(0.5);
-            scene.add(stone);
-        }
+        });
+    });
+}
+
+export function loadDock(scene, loader) {
+    loader.load('./models/dock.glb', (gltf) => {
+        const dock = gltf.scene;
+        dock.traverse((obj) => {
+            if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+            }
+        });
+
+        // Lift by the measured bottom offset so the dock rests on the ice
+        const dockBox = new THREE.Box3().setFromObject(dock);
+        dock.position.set(-1.5, -dockBox.min.y * 1.8, 5);
+        dock.rotation.y = 4.2;
+        dock.scale.setScalar(1.8);
+
+        // Snowy slab on the dock
+        const snowTexture = new THREE.TextureLoader().load('./textures/snow.png');
+        const dockSize = dockBox.getSize(new THREE.Vector3());
+        const dockCenter = dockBox.getCenter(new THREE.Vector3());
+        const snowSlab = new THREE.Mesh(
+            new THREE.BoxGeometry(dockSize.x * 0.85, 0.15, dockSize.z * 0.85),
+            new THREE.MeshStandardMaterial({ map: snowTexture, roughness: 1 })
+        );
+        snowSlab.position.set(dockCenter.x, -0.3, dockCenter.z);
+        snowSlab.castShadow = true;
+        snowSlab.receiveShadow = true;
+        dock.add(snowSlab);
+
+        scene.add(dock);
     });
 }
 

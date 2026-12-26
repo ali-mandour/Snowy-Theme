@@ -184,6 +184,8 @@ export function loadCampfire(scene, loader) {
                 obj.receiveShadow = true;
             }
         });
+        campfire.scale.setScalar(2);
+        const campfireBox = new THREE.Box3().setFromObject(campfire);
 
         // Warm flickering light
         campfireLight = new THREE.PointLight(0xff7a22, 4, 30, 0.8);
@@ -206,19 +208,19 @@ export function loadCampfire(scene, loader) {
         // Hot inner core (yellow-white) and bigger outer flames (orange-red)
         fireLayers.push(
             createFireLayer(campfire, glowTexture, {
-                count: 50, size: 0.3, height: 0.55, baseRadius: 0.13,
+                count: 50, size: 0.6, height: 0.55, baseRadius: 0.13,
                 colorStart: [1, 0.95, 0.6], colorEnd: [1, 0.4, 0],
             }),
             createFireLayer(campfire, glowTexture, {
-                count: 70, size: 0.5, height: 0.95, baseRadius: 0.24,
+                count: 70, size: 1.0, height: 0.95, baseRadius: 0.24,
                 colorStart: [1, 0.55, 0.12], colorEnd: [0.65, 0.05, 0],
             })
         );
 
         // Campfire smoke: thinner and slower than the chimney
-        createSmoke(campfire, new THREE.Vector3(0, 0.4, 0), { count: 25, riseSpeed: 0.35, size: 0.35 });
+        createSmoke(campfire, new THREE.Vector3(0, 0.4, 0), { count: 25, riseSpeed: 0.18, size: 0.7 });
 
-        campfire.position.set(10, 0.3, -7);
+        campfire.position.set(14, -campfireBox.min.y, -1);
         scene.add(campfire);
     });
 }
